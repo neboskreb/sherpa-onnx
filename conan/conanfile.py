@@ -24,6 +24,11 @@ class SherpaOnnxConan(ConanFile):
     def layout(self):
         cmake_layout(self)
 
+    def package_id(self):
+        # Consumers use the C API only, so the C++ standard they build with
+        # does not matter.
+        self.info.settings.rm_safe("compiler.cppstd")
+
     def source(self):
         git = Git(self)
         git.clone(url=f"{self.url}.git", target=".",
