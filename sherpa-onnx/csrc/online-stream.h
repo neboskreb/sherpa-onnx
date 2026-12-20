@@ -141,6 +141,13 @@ class OnlineStream {
   void SetOption(const std::string &key, const std::string &value);
   bool HasOption(const std::string &key) const;
 
+  /** Encoder output frames not yet taken by the caller, flattened row major,
+   * each GetEncoderOutDim() floats. Filled by transducer models only, and
+   * only when the stream option "keep_encoder_out" is "1".
+   */
+  std::vector<float> &GetEncoderOutBuffer();
+  int32_t &GetEncoderOutDim();
+
   // Returns the value for the given key, or an empty string if the key
   // does not exist. No exception is thrown for missing keys.
   const std::string &GetOption(const std::string &key) const;

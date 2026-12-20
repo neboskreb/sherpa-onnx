@@ -166,6 +166,9 @@ class OnlineStream::Impl {
     return paraformer_alpha_cache_;
   }
 
+  std::vector<float> &GetEncoderOutBuffer() { return encoder_out_buffer_; }
+  int32_t &GetEncoderOutDim() { return encoder_out_dim_; }
+
   void SetOption(const std::string &key, const std::string &value) {
     options_[key] = value;
   }
@@ -244,6 +247,8 @@ class OnlineStream::Impl {
   std::vector<float> paraformer_feat_cache_;
   std::vector<float> paraformer_encoder_out_cache_;
   std::vector<float> paraformer_alpha_cache_;
+  std::vector<float> encoder_out_buffer_;
+  int32_t encoder_out_dim_ = 0;
   OnlineParaformerDecoderResult paraformer_result_;
   OnlineTransducerDecoderResultNoOrt qnn_result_;
   std::unordered_map<std::string, std::string> options_;
@@ -414,6 +419,12 @@ std::vector<float> &OnlineStream::GetParaformerEncoderOutCache() {
 std::vector<float> &OnlineStream::GetParaformerAlphaCache() {
   return impl_->GetParaformerAlphaCache();
 }
+
+std::vector<float> &OnlineStream::GetEncoderOutBuffer() {
+  return impl_->GetEncoderOutBuffer();
+}
+
+int32_t &OnlineStream::GetEncoderOutDim() { return impl_->GetEncoderOutDim(); }
 
 void OnlineStream::SetOption(const std::string &key, const std::string &value) {
   impl_->SetOption(key, value);

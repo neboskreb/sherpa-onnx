@@ -227,3 +227,6 @@ target_link_libraries(vosk-c-api sherpa-onnx-c-api)
 
 add_executable(streaming-vosk-c-api streaming-vosk-c-api.c)
 target_link_libraries(streaming-vosk-c-api sherpa-onnx-c-api)
+
+add_executable(custom-transducer-search-c-api custom-transducer-search-c-api.c)
+target_link_libraries(custom-transducer-search-c-api sherpa-onnx-c-api)

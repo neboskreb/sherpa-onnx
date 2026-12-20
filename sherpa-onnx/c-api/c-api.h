@@ -777,6 +777,98 @@ SHERPA_ONNX_API void SherpaOnnxOnlineStreamSetOption(
     const SherpaOnnxOnlineStream *stream, const char *key, const char *value);
 
 /**
+ * @name Custom transducer search
+ *
+ * These functions let a caller run its own search (for example a beam search
+ * constrained by a grammar) over a streaming transducer, instead of reading
+ * the recognizer's best hypothesis.
+ *
+ * 1. Set the stream option "keep_encoder_out" to "1" before decoding.
+ *    Every SherpaOnnxDecodeOnlineStream() then keeps the encoder output of
+ *    the decoded chunk in the stream.
+ * 2. Take those frames with SherpaOnnxOnlineStreamTakeEncoderFrames().
+ * 3. Score them with SherpaOnnxOnlineRecognizerRunTransducerDecoder() and
+ *    SherpaOnnxOnlineRecognizerRunTransducerJoiner(), which run the models
+ *    the recognizer already loaded.
+ *
+ * The recognizer's own search still runs, so its results stay available.
+ * Supported for zipformer-style transducers (not NeMo transducers).
+ * @{
+ */
+
+/**
+ * @brief Number of encoder frames kept and not yet taken.
+ *
+ * @param stream A stream with option "keep_encoder_out" set to "1".
+ * @param dim If not NULL, receives the size of one frame (0 if none was kept
+ *            yet).
+ * @return Number of frames.
+ */
+SHERPA_ONNX_API int32_t SherpaOnnxOnlineStreamNumEncoderFrames(
+    const SherpaOnnxOnlineStream *stream, int32_t *dim);
+
+/**
+ * @brief Copy the oldest kept encoder frames into @p out and drop them from
+ *        the stream.
+ *
+ * @param stream A stream with option "keep_encoder_out" set to "1".
+ * @param out Caller-allocated buffer of at least @p max_frames x dim floats,
+ *            filled row major.
+ * @param max_frames Most frames to take.
+ * @return Number of frames copied.
+ */
+SHERPA_ONNX_API int32_t SherpaOnnxOnlineStreamTakeEncoderFrames(
+    const SherpaOnnxOnlineStream *stream, float *out, int32_t max_frames);
+
+/**
+ * @brief Shapes needed to drive the transducer.
+ *
+ * @param recognizer The recognizer.
+ * @param context_size Receives the number of tokens the decoder takes.
+ * @param vocab_size Receives the joiner's output size. Token 0 is blank.
+ * @param decoder_dim Receives the size of one decoder output.
+ * @param unk_id Receives the id of <unk>, or -1. The built-in greedy search
+ *               treats it as blank.
+ * @return 0 on success, -1 if the model is not a supported transducer.
+ */
+SHERPA_ONNX_API int32_t SherpaOnnxOnlineRecognizerTransducerInfo(
+    const SherpaOnnxOnlineRecognizer *recognizer, int32_t *context_size,
+    int32_t *vocab_size, int32_t *decoder_dim, int32_t *unk_id);
+
+/**
+ * @brief Run the decoder (prediction network) on a batch of token contexts.
+ *
+ * @param recognizer The recognizer.
+ * @param contexts n x context_size token ids, row major.
+ * @param n Batch size.
+ * @param out Caller-allocated n x decoder_dim floats.
+ * @return 0 on success, -1 on error.
+ */
+SHERPA_ONNX_API int32_t SherpaOnnxOnlineRecognizerRunTransducerDecoder(
+    const SherpaOnnxOnlineRecognizer *recognizer, const int64_t *contexts,
+    int32_t n, float *out);
+
+/**
+ * @brief Run the joiner on a batch of (encoder frame, decoder output) pairs.
+ *
+ * @param recognizer The recognizer.
+ * @param encoder_out n x encoder_dim floats, e.g. rows taken with
+ *                    SherpaOnnxOnlineStreamTakeEncoderFrames().
+ * @param encoder_dim Size of one encoder frame.
+ * @param decoder_out n x decoder_dim floats from
+ *                    SherpaOnnxOnlineRecognizerRunTransducerDecoder().
+ * @param n Batch size.
+ * @param out Caller-allocated n x vocab_size floats: raw logits, without
+ *            log-softmax.
+ * @return 0 on success, -1 on error.
+ */
+SHERPA_ONNX_API int32_t SherpaOnnxOnlineRecognizerRunTransducerJoiner(
+    const SherpaOnnxOnlineRecognizer *recognizer, const float *encoder_out,
+    int32_t encoder_dim, const float *decoder_out, int32_t n, float *out);
+
+/** @} */
+
+/**
  * @brief Get a per-stream runtime option.
  *
  * @param stream A pointer returned by SherpaOnnxCreateOnlineStream().

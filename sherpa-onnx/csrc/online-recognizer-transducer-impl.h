@@ -6,6 +6,7 @@
 #define SHERPA_ONNX_CSRC_ONLINE_RECOGNIZER_TRANSDUCER_IMPL_H_
 
 #include <algorithm>
+#include <array>
 #include <ios>
 #include <memory>
 #include <regex>  // NOLINT
@@ -366,6 +367,8 @@ class OnlineRecognizerTransducerImpl : public OnlineRecognizerImpl {
     auto pair = model_->RunEncoder(std::move(x), std::move(states),
                                    std::move(processed_frames));
 
+    KeepEncoderOut(pair.first, ss, n);
+
     if (has_context_graph) {
       decoder_->Decode(std::move(pair.first), ss, &results);
     } else {
@@ -379,6 +382,55 @@ class OnlineRecognizerTransducerImpl : public OnlineRecognizerImpl {
       ss[i]->SetResult(results[i]);
       ss[i]->SetStates(std::move(next_states[i]));
     }
+  }
+
+  bool TransducerInfo(int32_t *context_size, int32_t *vocab_size,
+                      int32_t *decoder_dim, int32_t *unk_id) const override {
+    if (context_size) *context_size = model_->ContextSize();
+    if (vocab_size) *vocab_size = model_->VocabSize();
+    if (unk_id) *unk_id = unk_id_;
+    if (decoder_dim) {
+      std::vector<int64_t> blank(model_->ContextSize(), 0);
+      std::vector<float> out;
+      if (!RunTransducerDecoder(blank.data(), 1, &out)) return false;
+      *decoder_dim = static_cast<int32_t>(out.size());
+    }
+    return true;
+  }
+
+  bool RunTransducerDecoder(const int64_t *contexts, int32_t n,
+                            std::vector<float> *out) const override {
+    if (n <= 0 || !contexts || !out) return false;
+    int32_t context_size = model_->ContextSize();
+    auto memory_info =
+        Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeDefault);
+    std::vector<int64_t> y(contexts, contexts + n * context_size);
+    std::array<int64_t, 2> shape{n, context_size};
+    Ort::Value x = Ort::Value::CreateTensor(memory_info, y.data(), y.size(),
+                                            shape.data(), shape.size());
+    Ort::Value d = model_->RunDecoder(std::move(x));
+    CopyTensor(d, out);
+    return true;
+  }
+
+  bool RunTransducerJoiner(const float *encoder_out, int32_t encoder_dim,
+                           const float *decoder_out, int32_t decoder_dim,
+                           int32_t n,
+                           std::vector<float> *out) const override {
+    if (n <= 0 || !encoder_out || !decoder_out || !out) return false;
+    auto memory_info =
+        Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeDefault);
+    std::vector<float> e(encoder_out, encoder_out + n * encoder_dim);
+    std::vector<float> d(decoder_out, decoder_out + n * decoder_dim);
+    std::array<int64_t, 2> e_shape{n, encoder_dim};
+    std::array<int64_t, 2> d_shape{n, decoder_dim};
+    Ort::Value et = Ort::Value::CreateTensor(memory_info, e.data(), e.size(),
+                                             e_shape.data(), e_shape.size());
+    Ort::Value dt = Ort::Value::CreateTensor(memory_info, d.data(), d.size(),
+                                             d_shape.data(), d_shape.size());
+    Ort::Value logits = model_->RunJoiner(std::move(et), std::move(dt));
+    CopyTensor(logits, out);
+    return true;
   }
 
   OnlineRecognizerResult GetResult(OnlineStream *s) const override {
@@ -523,6 +575,30 @@ class OnlineRecognizerTransducerImpl : public OnlineRecognizerImpl {
     }
     hotwords_graph_ = std::make_shared<ContextGraph>(
         hotwords_, config_.hotwords_score, boost_scores_);
+  }
+
+  // Appends each stream's encoder output (n, T, dim) to its buffer when the
+  // stream option "keep_encoder_out" is 1.
+  static void KeepEncoderOut(const Ort::Value &encoder_out, OnlineStream **ss,
+                             int32_t n) {
+    auto shape = encoder_out.GetTensorTypeAndShapeInfo().GetShape();
+    int64_t t = shape[1];
+    int64_t dim = shape[2];
+    const float *p = encoder_out.GetTensorData<float>();
+    for (int32_t i = 0; i != n; ++i) {
+      if (ss[i]->GetOptionInt("keep_encoder_out", 0) != 1) continue;
+      auto &buf = ss[i]->GetEncoderOutBuffer();
+      const float *start = p + i * t * dim;
+      buf.insert(buf.end(), start, start + t * dim);
+      ss[i]->GetEncoderOutDim() = static_cast<int32_t>(dim);
+    }
+  }
+
+  static void CopyTensor(const Ort::Value &v, std::vector<float> *out) {
+    auto info = v.GetTensorTypeAndShapeInfo();
+    size_t count = info.GetElementCount();
+    const float *p = v.GetTensorData<float>();
+    out->assign(p, p + count);
   }
 
   void InitOnlineStream(OnlineStream *stream) const {

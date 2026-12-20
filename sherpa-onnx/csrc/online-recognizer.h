@@ -245,6 +245,23 @@ class OnlineRecognizer {
   // after calling this function, IsEndpoint(s) will return false
   void Reset(OnlineStream *s) const;
 
+  /** For callers that run their own transducer search over the encoder
+   * output kept by a stream (stream option "keep_encoder_out" = "1").
+   * All return false if the model is not a (non-NeMo) transducer.
+   */
+  bool TransducerInfo(int32_t *context_size, int32_t *vocab_size,
+                      int32_t *decoder_dim, int32_t *unk_id) const;
+
+  /** contexts: n x context_size token ids. out: n x decoder_dim. */
+  bool RunTransducerDecoder(const int64_t *contexts, int32_t n,
+                            std::vector<float> *out) const;
+
+  /** encoder_out: n x encoder_dim, decoder_out: n x decoder_dim.
+   * out: n x vocab_size raw logits (no log-softmax). */
+  bool RunTransducerJoiner(const float *encoder_out, int32_t encoder_dim,
+                           const float *decoder_out, int32_t decoder_dim,
+                           int32_t n, std::vector<float> *out) const;
+
  private:
   std::unique_ptr<OnlineRecognizerImpl> impl_;
 };

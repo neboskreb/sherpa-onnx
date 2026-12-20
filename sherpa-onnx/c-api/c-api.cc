@@ -408,6 +408,67 @@ void SherpaOnnxOnlineStreamSetOption(const SherpaOnnxOnlineStream *stream,
   stream->impl->SetOption(key, value);
 }
 
+int32_t SherpaOnnxOnlineStreamNumEncoderFrames(
+    const SherpaOnnxOnlineStream *stream, int32_t *dim) {
+  if (!stream) return 0;
+  int32_t d = stream->impl->GetEncoderOutDim();
+  if (dim) *dim = d;
+  if (d <= 0) return 0;
+  return static_cast<int32_t>(stream->impl->GetEncoderOutBuffer().size() / d);
+}
+
+int32_t SherpaOnnxOnlineStreamTakeEncoderFrames(
+    const SherpaOnnxOnlineStream *stream, float *out, int32_t max_frames) {
+  if (!stream || !out || max_frames <= 0) return 0;
+  int32_t d = stream->impl->GetEncoderOutDim();
+  if (d <= 0) return 0;
+  auto &buf = stream->impl->GetEncoderOutBuffer();
+  int32_t available = static_cast<int32_t>(buf.size() / d);
+  int32_t k = std::min(available, max_frames);
+  std::copy(buf.begin(), buf.begin() + k * d, out);
+  buf.erase(buf.begin(), buf.begin() + k * d);
+  return k;
+}
+
+int32_t SherpaOnnxOnlineRecognizerTransducerInfo(
+    const SherpaOnnxOnlineRecognizer *recognizer, int32_t *context_size,
+    int32_t *vocab_size, int32_t *decoder_dim, int32_t *unk_id) {
+  if (!recognizer) return -1;
+  return recognizer->impl->TransducerInfo(context_size, vocab_size,
+                                          decoder_dim, unk_id)
+             ? 0
+             : -1;
+}
+
+int32_t SherpaOnnxOnlineRecognizerRunTransducerDecoder(
+    const SherpaOnnxOnlineRecognizer *recognizer, const int64_t *contexts,
+    int32_t n, float *out) {
+  if (!recognizer || !contexts || !out || n <= 0) return -1;
+  std::vector<float> v;
+  if (!recognizer->impl->RunTransducerDecoder(contexts, n, &v)) return -1;
+  std::copy(v.begin(), v.end(), out);
+  return 0;
+}
+
+int32_t SherpaOnnxOnlineRecognizerRunTransducerJoiner(
+    const SherpaOnnxOnlineRecognizer *recognizer, const float *encoder_out,
+    int32_t encoder_dim, const float *decoder_out, int32_t n, float *out) {
+  if (!recognizer || !encoder_out || !decoder_out || !out || n <= 0) return -1;
+  int32_t decoder_dim = 0;
+  if (!recognizer->impl->TransducerInfo(nullptr, nullptr, &decoder_dim,
+                                        nullptr)) {
+    return -1;
+  }
+  std::vector<float> v;
+  if (!recognizer->impl->RunTransducerJoiner(encoder_out, encoder_dim,
+                                             decoder_out, decoder_dim, n,
+                                             &v)) {
+    return -1;
+  }
+  std::copy(v.begin(), v.end(), out);
+  return 0;
+}
+
 const char *SherpaOnnxOnlineStreamGetOption(
     const SherpaOnnxOnlineStream *stream, const char *key) {
   if (!stream || !key) return nullptr;

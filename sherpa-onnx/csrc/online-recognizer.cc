@@ -355,6 +355,27 @@ bool OnlineRecognizer::IsEndpoint(OnlineStream *s) const {
 
 void OnlineRecognizer::Reset(OnlineStream *s) const { impl_->Reset(s); }
 
+bool OnlineRecognizer::TransducerInfo(int32_t *context_size,
+                                      int32_t *vocab_size,
+                                      int32_t *decoder_dim,
+                                      int32_t *unk_id) const {
+  return impl_->TransducerInfo(context_size, vocab_size, decoder_dim, unk_id);
+}
+
+bool OnlineRecognizer::RunTransducerDecoder(const int64_t *contexts, int32_t n,
+                                            std::vector<float> *out) const {
+  return impl_->RunTransducerDecoder(contexts, n, out);
+}
+
+bool OnlineRecognizer::RunTransducerJoiner(const float *encoder_out,
+                                           int32_t encoder_dim,
+                                           const float *decoder_out,
+                                           int32_t decoder_dim, int32_t n,
+                                           std::vector<float> *out) const {
+  return impl_->RunTransducerJoiner(encoder_out, encoder_dim, decoder_out,
+                                    decoder_dim, n, out);
+}
+
 #if __ANDROID_API__ >= 9
 template OnlineRecognizer::OnlineRecognizer(
     AAssetManager *mgr, const OnlineRecognizerConfig &config);

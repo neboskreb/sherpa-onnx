@@ -57,6 +57,29 @@ class OnlineRecognizerImpl {
 
   virtual void Reset(OnlineStream *s) const = 0;
 
+  // Hooks for callers that run their own transducer search. Models other
+  // than transducers return false.
+  virtual bool TransducerInfo(int32_t * /*context_size*/,
+                              int32_t * /*vocab_size*/,
+                              int32_t * /*decoder_dim*/,
+                              int32_t * /*unk_id*/) const {
+    return false;
+  }
+
+  virtual bool RunTransducerDecoder(const int64_t * /*contexts*/,
+                                    int32_t /*n*/,
+                                    std::vector<float> * /*out*/) const {
+    return false;
+  }
+
+  virtual bool RunTransducerJoiner(const float * /*encoder_out*/,
+                                   int32_t /*encoder_dim*/,
+                                   const float * /*decoder_out*/,
+                                   int32_t /*decoder_dim*/, int32_t /*n*/,
+                                   std::vector<float> * /*out*/) const {
+    return false;
+  }
+
   std::string ApplyInverseTextNormalization(std::string text) const;
   std::string ApplyHomophoneReplacer(std::string text) const;
 
